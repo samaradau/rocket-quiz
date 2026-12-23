@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Космическая викторина: Полёт ракеты</title>
+    <meta name="claude:search" content="A space quiz game in Russian. Answer astronomy questions to fly a rocket forward; wrong answers cost armor and three mistakes blow the rocket up. Dark space look with an animated canvas.">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #050814;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 2px solid #38bdf8;
+            border-radius: 16px;
+            box-shadow: 0 0 30px rgba(56, 189, 248, 0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        canvas {
+            width: 100%;
+            height: auto;
+            background: radial-gradient(circle at bottom, #1e293b 0%, #050814 100%);
+            display: block;
+            border-bottom: 2px solid #38bdf8;
+        }
+
+        .hud {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+            pointer-events: none;
+        }
+
+        .quiz-panel {
+            padding: 25px;
+            text-align: center;
+        }
+
+        .question-text {
+            font-size: 22px;
+            margin-bottom: 20px;
+            color: #f8fafc;
+            min-height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        button.option-btn {
+            background: #1e293b;
+            color: #e2e8f0;
+            border: 2px solid #475569;
+            padding: 14px 20px;
+            font-size: 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        button.option-btn:hover:not(:disabled) {
+            background: #334155;
+            border-color: #38bdf8;
+            transform: translateY(-2px);
+        }
+
+        button.option-btn.correct {
+            background: #15803d;
+            border-color: #4ade80;
+            color: #ffffff;
+        }
+
+        button.option-btn.wrong {
+            background: #b91c1c;
+            border-color: #f87171;
+            color: #ffffff;
+        }
+
+        button.option-btn:disabled {
+            cursor: default;
+        }
+
+        .end-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 30px 20px;
+            text-align: center;
+        }
+
+        .end-screen h2 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            color: #f87171;
+        }
+
+        .end-screen p {
+            font-size: 18px;
+            margin-bottom: 25px;
+            color: #cbd5e1;
+        }
+
+        .restart-btn {
+            background: linear-gradient(135deg, #0284c7, #38bdf8);
+            color: #0f172a;
+            font-weight: bold;
+            font-size: 18px;
+            padding: 14px 32px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(56, 189, 248, 0.4);
+            transition: transform 0.2s;
+        }
+
+        .restart-btn:hover {
+            transform: scale(1.05);
+        }
+
+        @media (max-width: 600px) {
+            .options-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="game-container">
+        <div class="hud">
+            <div id="scoreDisplay">Очки: 0</div>
+            <div id="livesDisplay">Броня: ❤️❤️❤️</div>
+        </div>
+        <canvas id="spaceCanvas" width="800" height="280"></canvas>
+        <div class="quiz-panel" id="quizPanel">
+            <div class="question-text" id="questionText">Загрузка вопроса...</div>
+            <div class="options-grid" id="optionsGrid"></div>
+        </div>
+        <div class="end-screen" id="endScreen">
+            <h2 id="endTitle">Ракета взорвалась!</h2>
+            <p id="endMessage">Вы набрали 0 очков.</p>
+            <button class="restart-btn" onclick="startGame()">Начать заново 🚀</button>
+        </div>
+    </div>
+    <script>
+        const questions = [
+            { q: "Какая планета Солнечной системы самая большая?", options: ["Сатурн", "Юпитер", "Нептун", "Уран"], answer: 1 },
+            { q: "Кто стал первым человеком, вышедшим в открытый космос?", options: ["Юрий Гагарин", "Нил Армстронг", "Алексей Леонов", "Базз Олдрин"], answer: 2 },
+            { q: "Какая планета известна своими ярко выраженными кольцами?", options: ["Марс", "Венера", "Сатурн", "Меркурий"], answer: 2 },
+            { q: "Как называется наша галактика?", options: ["Андромеда", "Млечный Путь", "Сомбреро", "Треугольник"], answer: 1 },
+            { q: "Какая планета самая горячая в Солнечной системе?", options: ["Меркурий", "Марс", "Венера", "Юпитер"], answer: 2 },
+            { q: "Сколько примерно минут свет от Солнца летит до Земли?", options: ["8 минут", "1 минуту", "24 минуты", "1 час"], answer: 0 },
+            { q: "Какой спутник является самым большим в Солнечной системе?", options: ["Луна", "Титан", "Ганимед", "Европа"], answer: 2 }
+        ];
+
+        const canvas = document.getElementById('spaceCanvas');
+        const ctx = canvas.getContext('2d');
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let lives = 3;
+        let gameOver = false;
+        let rocketExploded = false;
+        let stars = [];
+        let particles = [];
+        let rocket = { x: 150, y: 140, targetX: 150, shake: 0 };
+        let starSpeed = 2;
+
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < 80; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 2 + 1,
+                    speed: Math.random() * 2 + 0.5
+                });
+            }
+        }
+
+        function triggerExplosion(x, y) {
+            rocketExploded = true;
+            particles = [];
+            const colors = ['#ff4d4d', '#ff944d', '#ffff4d', '#ffffff', '#94a3b8'];
+            for (let i = 0; i < 90; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 6 + 1;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() * 6 + 2,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    alpha: 1,
+                    decay: Math.random() * 0.02 + 0.01
+                });
+            }
+        }
+
+        function drawRocket(x, y) {
+            ctx.save();
+            const shakeX = rocket.shake > 0 ? (Math.random() - 0.5) * rocket.shake : 0;
+            const shakeY = rocket.shake > 0 ? (Math.random() - 0.5) * rocket.shake : 0;
+            ctx.translate(x + shakeX, y + shakeY);
+            const flameLength = 25 + Math.random() * 15 + (starSpeed * 2);
+
+            ctx.beginPath();
+            ctx.moveTo(-35, -10);
+            ctx.lineTo(-35 - flameLength, 0);
+            ctx.lineTo(-35, 10);
+            ctx.fillStyle = '#f97316';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-35, -5);
+            ctx.lineTo(-35 - flameLength * 0.6, 0);
+            ctx.lineTo(-35, 5);
+            ctx.fillStyle = '#fde047';
+            ctx.fill();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(-20, -15);
+            ctx.lineTo(-40, -32);
+            ctx.lineTo(-35, -15);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-20, 15);
+            ctx.lineTo(-40, 32);
+            ctx.lineTo(-35, 15);
+            ctx.fill();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 40, 16, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(25, -12);
+            ctx.quadraticCurveTo(50, 0, 25, 12);
+            ctx.fill();
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(5, 0, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#ffffff';
+            stars.forEach(star => {
+                star.x -= star.speed * (starSpeed / 2);
+                if (star.x < 0) {
+                    star.x = canvas.width;
+                    star.y = Math.random() * canvas.height;
+                }
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            if (starSpeed > 2) starSpeed -= 0.05;
+            if (rocket.shake > 0) rocket.shake -= 0.5;
+            if (!rocketExploded) {
+                rocket.x += (rocket.targetX - rocket.x) * 0.05;
+                const floatY = Math.sin(Date.now() * 0.004) * 6;
+                drawRocket(rocket.x, rocket.y + floatY);
+            } else {
+                particles = particles.filter(p => p.alpha > 0);
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.alpha -= p.decay;
+                    if (p.alpha > 0) {
+                        ctx.save();
+                        ctx.globalAlpha = p.alpha;
+                        ctx.fillStyle = p.color;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                });
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function updateHUD() {
+            document.getElementById('scoreDisplay').innerText = `Очки: ${score}`;
+            document.getElementById('livesDisplay').innerText = `Броня: ${'❤️'.repeat(Math.max(0, lives))}`;
+        }
+
+        function loadQuestion() {
+            const qData = questions[currentQuestionIndex];
+            document.getElementById('questionText').innerText = qData.q;
+            const optionsGrid = document.getElementById('optionsGrid');
+            optionsGrid.innerHTML = '';
+            qData.options.forEach((option, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.innerText = option;
+                btn.onclick = () => checkAnswer(index, btn);
+                optionsGrid.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(selectedIndex, btnElement) {
+            if (gameOver) return;
+            const qData = questions[currentQuestionIndex];
+            const allButtons = document.querySelectorAll('.option-btn');
+            allButtons.forEach(button => button.disabled = true);
+
+            if (selectedIndex === qData.answer) {
+                btnElement.classList.add('correct');
+                score += 100;
+                starSpeed = 14;
+                rocket.targetX = Math.min(canvas.width - 120, rocket.targetX + 75);
+            } else {
+                btnElement.classList.add('wrong');
+                allButtons[qData.answer].classList.add('correct');
+                lives--;
+                rocket.shake = 18;
+            }
+
+            updateHUD();
+            setTimeout(() => {
+                if (lives <= 0) {
+                    endGame(false);
+                } else if (currentQuestionIndex + 1 >= questions.length) {
+                    endGame(true);
+                } else {
+                    currentQuestionIndex++;
+                    loadQuestion();
+                }
+            }, 1200);
+        }
+
+        function endGame(isVictory) {
+            gameOver = true;
+            document.getElementById('quizPanel').style.display = 'none';
+            const endScreen = document.getElementById('endScreen');
+            const endTitle = document.getElementById('endTitle');
+            const endMessage = document.getElementById('endMessage');
+            endScreen.style.display = 'flex';
+
+            if (isVictory) {
+                endTitle.innerText = 'Миссия выполнена! 🎉';
+                endTitle.style.color = '#4ade80';
+                endMessage.innerText = `Вы успешно прошли викторину и набрали ${score} очков!`;
+            } else {
+                triggerExplosion(rocket.x, rocket.y);
+                endTitle.innerText = 'Ракета взорвалась! 💥';
+                endTitle.style.color = '#f87171';
+                endMessage.innerText = `Броня не выдержала. Итоговый счёт: ${score} очков.`;
+            }
+        }
+
+        function startGame() {
+            currentQuestionIndex = 0;
+            score = 0;
+            lives = 3;
+            gameOver = false;
+            rocketExploded = false;
+            particles = [];
+            rocket = { x: 150, y: 140, targetX: 150, shake: 0 };
+            starSpeed = 2;
+            document.getElementById('endScreen').style.display = 'none';
+            document.getElementById('quizPanel').style.display = 'block';
+            updateHUD();
+            loadQuestion();
+        }
+
+        initStars();
+        animate();
+        startGame();
+    </script>
+</body>
+
+</html>
